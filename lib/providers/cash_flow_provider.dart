@@ -5,17 +5,21 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:kosher_dart/kosher_dart.dart';
-import 'package:maaserTracker/models/cash_flow.dart';
-import 'package:maaserTracker/models/transaction_type.dart';
-import 'package:maaserTracker/widgets/new_cash_flow.dart';
+import 'package:maaser_tracker/models/cash_flow.dart';
+import 'package:maaser_tracker/models/transaction_type.dart';
+import 'package:maaser_tracker/utils/hebrew_calendar.dart';
+import 'package:maaser_tracker/widgets/new_cash_flow.dart';
 
 class CashFlowProvider extends ChangeNotifier {
   final List<CashFlow> _cashFlows = [];
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final HebrewDateFormatter hebrewDateFormatter = HebrewDateFormatter();
   StreamSubscription<User?>? _authSubscription;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _cashFlowSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+      _cashFlowSubscription;
   User? _user;
+  bool _isLoading = false;
+  Object? _loadError;
 
   CashFlowProvider() {
     _authSubscription =
@@ -23,11 +27,15 @@ class CashFlowProvider extends ChangeNotifier {
   }
 
   List<CashFlow> get cashFlows => List.unmodifiable(_cashFlows);
+  bool get isLoading => _isLoading;
+  Object? get loadError => _loadError;
 
   void _handleAuthChange(User? user) {
     _user = user;
     _cashFlows.clear();
     _cashFlowSubscription?.cancel();
+    _loadError = null;
+    _isLoading = user != null;
 
     if (user == null) {
       notifyListeners();
@@ -40,72 +48,85 @@ class CashFlowProvider extends ChangeNotifier {
         .collection('cashFlows')
         .orderBy('date', descending: true)
         .snapshots()
-        .listen(_handleCashFlowSnapshot);
+        .listen(_handleCashFlowSnapshot, onError: _handleCashFlowError);
   }
 
-  void _handleCashFlowSnapshot(
-      QuerySnapshot<Map<String, dynamic>> snapshot) {
-    final cashFlows = snapshot.docs.map((doc) {
+  void _handleCashFlowSnapshot(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    final cashFlows = <CashFlow>[];
+    for (final doc in snapshot.docs) {
       final data = doc.data();
-      final rawDate = data['date'];
-      final millisecondsSinceEpoch = rawDate is Timestamp
-          ? rawDate.millisecondsSinceEpoch
-          : (rawDate as num).toInt();
-      final date = DateTime.fromMillisecondsSinceEpoch(millisecondsSinceEpoch);
-
-      return CashFlow(
-        id: data.containsKey('id') ? data['id'] as String : doc.id,
-        title: data['title'] as String,
-        amount: (data['amount'] as num).toDouble(),
-        date: date,
-        hebrewDate: JewishDate.fromDateTime(date),
-        transactionType: TransactionType.values[data['transactionType'] as int],
-      );
-    }).toList();
+      try {
+        final rawDate = data['date'];
+        final millisecondsSinceEpoch = rawDate is Timestamp
+            ? rawDate.millisecondsSinceEpoch
+            : (rawDate as num).toInt();
+        final typeIndex = (data['transactionType'] as num).toInt();
+        if (typeIndex < 0 || typeIndex >= TransactionType.values.length) {
+          continue;
+        }
+        final date =
+            DateTime.fromMillisecondsSinceEpoch(millisecondsSinceEpoch);
+        cashFlows.add(CashFlow(
+          id: data['id'] is String ? data['id'] as String : doc.id,
+          title: data['title'] as String,
+          amount: (data['amount'] as num).toDouble(),
+          date: date,
+          hebrewDate: JewishDate.fromDateTime(date),
+          transactionType: TransactionType.values[typeIndex],
+        ));
+      } on Object {
+        // Ignore an invalid legacy document without breaking the live stream.
+      }
+    }
 
     _cashFlows
       ..clear()
       ..addAll(cashFlows);
+    _isLoading = false;
+    _loadError = null;
+    notifyListeners();
+  }
+
+  void _handleCashFlowError(Object error) {
+    _isLoading = false;
+    _loadError = error;
     notifyListeners();
   }
 
   List<String> getAvailableMonths(
       TransactionType? transactionType, String? year, bool isHebrew) {
-    final months = _cashFlows.where((cashFlow) {
-      final matchesTransactionType =
-          transactionType == null || cashFlow.transactionType == transactionType;
-      final matchesYear = year == null ||
-          (isHebrew
-              ? cashFlow.hebrewDate.getJewishYear().toString() == year
-              : DateFormat.y().format(cashFlow.date) == year);
-      return matchesTransactionType && matchesYear;
-    }).map((cashFlow) {
-      return isHebrew
-          ? hebrewDateFormatter.formatMonth(cashFlow.hebrewDate)
-          : DateFormat.MMMM().format(cashFlow.date);
-    }).toSet().toList();
+    final months = _cashFlows
+        .where((cashFlow) {
+          final matchesTransactionType = transactionType == null ||
+              cashFlow.transactionType == transactionType;
+          final matchesYear = year == null ||
+              (isHebrew
+                  ? cashFlow.hebrewDate.getJewishYear().toString() == year
+                  : DateFormat.y().format(cashFlow.date) == year);
+          return matchesTransactionType && matchesYear;
+        })
+        .map((cashFlow) {
+          return isHebrew
+              ? hebrewDateFormatter.formatMonth(cashFlow.hebrewDate)
+              : DateFormat.MMMM().format(cashFlow.date);
+        })
+        .toSet()
+        .toList();
 
-    months.sort((a, b) =>
-        (monthOrder[a] ?? _fallbackMonthOrder(a))
-            .compareTo(monthOrder[b] ?? _fallbackMonthOrder(b)));
+    months.sort((a, b) => (monthOrder[a] ?? _fallbackMonthOrder(a))
+        .compareTo(monthOrder[b] ?? _fallbackMonthOrder(b)));
     return months;
   }
 
   List<String> getMonthsForYear(String? year, bool isHebrew) {
     if (isHebrew) {
-      final fallbackYear = JewishDate.fromDateTime(DateTime.now())
-          .getJewishYear()
-          .toString();
+      final fallbackYear =
+          JewishDate.fromDateTime(DateTime.now()).getJewishYear().toString();
       final parsedYear = int.tryParse(year ?? fallbackYear) ??
           JewishDate.fromDateTime(DateTime.now()).getJewishYear();
 
-      final jewishDate = JewishDate();
-      jewishDate.setJewishDate(parsedYear, JewishDate.TISHREI, 1);
-      final lastMonth =
-          jewishDate.isJewishLeapYear() ? JewishDate.ADAR_II : JewishDate.ADAR;
-
       final months = <String>[];
-      for (int month = JewishDate.TISHREI; month <= lastMonth; month++) {
+      for (final month in jewishMonthsForYear(parsedYear)) {
         final currentMonth = JewishDate();
         currentMonth.setJewishDate(parsedYear, month, 1);
         months.add(hebrewDateFormatter.formatMonth(currentMonth));
@@ -113,7 +134,8 @@ class CashFlowProvider extends ChangeNotifier {
       return months;
     } else {
       final fallbackYear = DateFormat.y().format(DateTime.now());
-      final parsedYear = int.tryParse(year ?? fallbackYear) ?? DateTime.now().year;
+      final parsedYear =
+          int.tryParse(year ?? fallbackYear) ?? DateTime.now().year;
       return List.generate(
         12,
         (index) => DateFormat.MMMM().format(
@@ -123,15 +145,20 @@ class CashFlowProvider extends ChangeNotifier {
     }
   }
 
-  List<String> getAvailableYears(TransactionType? transactionType, bool isHebrew) {
-    final years = _cashFlows.where((cashFlow) {
-      return transactionType == null ||
-          cashFlow.transactionType == transactionType;
-    }).map((cashFlow) {
-      return isHebrew
-          ? cashFlow.hebrewDate.getJewishYear().toString()
-          : DateFormat.y().format(cashFlow.date);
-    }).toSet().toList();
+  List<String> getAvailableYears(
+      TransactionType? transactionType, bool isHebrew) {
+    final years = _cashFlows
+        .where((cashFlow) {
+          return transactionType == null ||
+              cashFlow.transactionType == transactionType;
+        })
+        .map((cashFlow) {
+          return isHebrew
+              ? cashFlow.hebrewDate.getJewishYear().toString()
+              : DateFormat.y().format(cashFlow.date);
+        })
+        .toSet()
+        .toList();
 
     years.sort((a, b) {
       if (isHebrew) {
@@ -149,8 +176,8 @@ class CashFlowProvider extends ChangeNotifier {
     bool isHebrew = false,
   }) {
     final filtered = _cashFlows.where((cashFlow) {
-      final matchesTransactionType =
-          transactionType == null || cashFlow.transactionType == transactionType;
+      final matchesTransactionType = transactionType == null ||
+          cashFlow.transactionType == transactionType;
       final matchesMonth = month == null ||
           (isHebrew
               ? hebrewDateFormatter.formatMonth(cashFlow.hebrewDate) == month
@@ -208,7 +235,8 @@ class CashFlowProvider extends ChangeNotifier {
         .delete();
   }
 
-  void openAddCashFlowOverlay(BuildContext context, TransactionType transactionType,
+  void openAddCashFlowOverlay(
+      BuildContext context, TransactionType transactionType,
       {CashFlow? cashFlow}) {
     showModalBottomSheet(
         useSafeArea: true,

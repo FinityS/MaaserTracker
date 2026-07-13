@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-
-import '../models/cash_flow.dart';
-import '../models/transaction_type.dart';
+import 'package:maaser_tracker/models/cash_flow.dart';
+import 'package:maaser_tracker/models/transaction_type.dart';
 
 class ExpenseItem extends StatelessWidget {
   const ExpenseItem({super.key, required this.expense});

@@ -3,18 +3,18 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:kosher_dart/kosher_dart.dart';
-import 'package:maaserTracker/providers/cash_flow_provider.dart';
-import 'package:maaserTracker/widgets/maaser_drawer.dart';
+import 'package:maaser_tracker/models/cash_flow.dart';
+import 'package:maaser_tracker/models/transaction_type.dart';
+import 'package:maaser_tracker/providers/cash_flow_provider.dart';
+import 'package:maaser_tracker/utils/hebrew_calendar.dart';
+import 'package:maaser_tracker/widgets/maaser_drawer.dart';
 import 'package:provider/provider.dart';
-
-import 'models/cash_flow.dart';
-import 'models/transaction_type.dart';
 
 class Expenses extends StatefulWidget {
   const Expenses({super.key});
 
   @override
-  _ExpensesState createState() => _ExpensesState();
+  State<Expenses> createState() => _ExpensesState();
 }
 
 class _ExpensesState extends State<Expenses> {
@@ -35,20 +35,15 @@ class _ExpensesState extends State<Expenses> {
   String get _activeYearString =>
       (_isHebrewYear ? _selectedHebrewYear : _selectedGregorianYear).toString();
 
-  String get _yearPickerLabel =>
-      _isHebrewYear ? '${_selectedHebrewYear.toString()} • Hebrew' : _selectedGregorianYear.toString();
+  String get _yearPickerLabel => _isHebrewYear
+      ? '${_selectedHebrewYear.toString()} • Hebrew'
+      : _selectedGregorianYear.toString();
 
   Future<void> _openYearPicker(CashFlowProvider provider) async {
-    final availableGregorianYears = provider
-        .getAvailableYears(null, false)
-        .map(int.parse)
-        .toList()
-      ..sort();
-    final availableHebrewYears = provider
-        .getAvailableYears(null, true)
-        .map(int.parse)
-        .toList()
-      ..sort();
+    final availableGregorianYears =
+        provider.getAvailableYears(null, false).map(int.parse).toList()..sort();
+    final availableHebrewYears =
+        provider.getAvailableYears(null, true).map(int.parse).toList()..sort();
 
     final selectedYear = await showModalBottomSheet<_YearPickerResult>(
       context: context,
@@ -65,8 +60,10 @@ class _ExpensesState extends State<Expenses> {
         final currentHebrewYear = _selectedHebrewYear;
 
         List<int> buildYears({required bool forHebrew}) {
-          final source = forHebrew ? availableHebrewYears : availableGregorianYears;
-          final currentYear = forHebrew ? currentHebrewYear : currentGregorianYear;
+          final source =
+              forHebrew ? availableHebrewYears : availableGregorianYears;
+          final currentYear =
+              forHebrew ? currentHebrewYear : currentGregorianYear;
           final nowYear = forHebrew
               ? JewishDate.fromDateTime(DateTime.now()).getJewishYear()
               : DateTime.now().year;
@@ -74,9 +71,8 @@ class _ExpensesState extends State<Expenses> {
           final int maxYear = source.isNotEmpty
               ? max(source.last, effectiveCurrent)
               : max(nowYear, effectiveCurrent);
-          final int minYear = source.isNotEmpty
-              ? min(source.first, maxYear - 9)
-              : maxYear - 9;
+          final int minYear =
+              source.isNotEmpty ? min(source.first, maxYear - 9) : maxYear - 9;
           final years = <int>[];
           for (int year = maxYear; year >= minYear; year--) {
             years.add(year);
@@ -88,15 +84,18 @@ class _ExpensesState extends State<Expenses> {
           child: StatefulBuilder(
             builder: (context, setModalState) {
               final years = buildYears(forHebrew: isHebrew);
-              final yearsWithEntries = isHebrew ? availableHebrewSet : availableGregorianSet;
-              final selectedYear = isHebrew ? currentHebrewYear : currentGregorianYear;
+              final yearsWithEntries =
+                  isHebrew ? availableHebrewSet : availableGregorianSet;
+              final selectedYear =
+                  isHebrew ? currentHebrewYear : currentGregorianYear;
 
               return SingleChildScrollView(
                 padding: EdgeInsets.only(
                   bottom: MediaQuery.of(context).viewInsets.bottom,
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -161,7 +160,8 @@ class _ExpensesState extends State<Expenses> {
                                     child: _YearPickerTile(
                                       label: year.toString(),
                                       isSelected: year == selectedYear,
-                                      hasEntries: yearsWithEntries.contains(year),
+                                      hasEntries:
+                                          yearsWithEntries.contains(year),
                                       onTap: () => Navigator.of(context).pop(
                                         _YearPickerResult(
                                           isHebrew: isHebrew,
@@ -204,6 +204,27 @@ class _ExpensesState extends State<Expenses> {
   Widget build(BuildContext context) {
     return Consumer<CashFlowProvider>(
       builder: (context, cashFlowProvider, child) {
+        if (cashFlowProvider.isLoading && cashFlowProvider.cashFlows.isEmpty) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (cashFlowProvider.loadError != null &&
+            cashFlowProvider.cashFlows.isEmpty) {
+          return Scaffold(
+            appBar: AppBar(title: const Text('Home')),
+            drawer: const MaaserDrawer(selectedIndex: 0),
+            body: const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Transactions could not be loaded. Check your connection and try again.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          );
+        }
         final activeYear = _activeYearString;
         final isHebrewYear = _isHebrewYear;
         final totalIncome = cashFlowProvider.getTotalIncomeForYear(
@@ -283,7 +304,8 @@ class _ExpensesState extends State<Expenses> {
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                             OutlinedButton.icon(
-                              onPressed: () => _openYearPicker(cashFlowProvider),
+                              onPressed: () =>
+                                  _openYearPicker(cashFlowProvider),
                               icon: const Icon(Icons.calendar_month_rounded),
                               label: Text(_yearPickerLabel),
                             ),
@@ -334,8 +356,9 @@ class _ExpensesState extends State<Expenses> {
                               backgroundColor: Theme.of(context)
                                   .colorScheme
                                   .surfaceContainerHighest,
-                              textColor:
-                                  Theme.of(context).colorScheme.onSurfaceVariant,
+                              textColor: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
                               footer:
                                   '(${maaserPercentage.toStringAsFixed(2)}%)',
                             ),
@@ -450,8 +473,8 @@ class _ExpensesState extends State<Expenses> {
                             ),
                             child: _RecentTransactionTile(
                               cashFlow: cashFlow,
-                              onTap: () => cashFlowProvider
-                                  .openAddCashFlowOverlay(
+                              onTap: () =>
+                                  cashFlowProvider.openAddCashFlowOverlay(
                                 context,
                                 cashFlow.transactionType,
                                 cashFlow: cashFlow,
@@ -501,12 +524,10 @@ class _YearPickerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final backgroundColor = isSelected
-        ? colorScheme.primary
-        : colorScheme.surfaceContainerHighest;
-    final foregroundColor = isSelected
-        ? colorScheme.onPrimary
-        : colorScheme.onSurfaceVariant;
+    final backgroundColor =
+        isSelected ? colorScheme.primary : colorScheme.surfaceContainerHighest;
+    final foregroundColor =
+        isSelected ? colorScheme.onPrimary : colorScheme.onSurfaceVariant;
 
     return Material(
       color: backgroundColor,
@@ -842,7 +863,8 @@ class _MonthlySummaryCard extends StatelessWidget {
                   value: summary.progressForIndicator,
                   minHeight: 6,
                   backgroundColor: colorScheme.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(colorScheme.primary),
+                  valueColor:
+                      AlwaysStoppedAnimation<Color>(colorScheme.primary),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -881,9 +903,8 @@ class _MonthlySummary {
   double get target => max(netIncome * 0.10, 0);
   double get leftToGoal => max(target - maaser, 0);
   double get progress => target == 0 ? 0 : maaser / target;
-  double get progressForIndicator => target == 0
-      ? 0
-      : (maaser / target).clamp(0.0, 1.0);
+  double get progressForIndicator =>
+      target == 0 ? 0 : (maaser / target).clamp(0.0, 1.0);
   bool get hasData => income > 0 || deductions > 0 || maaser > 0;
 
   static List<_MonthlySummary> buildForYear({
@@ -927,18 +948,14 @@ class _MonthlySummary {
       });
     }
 
-    final jewishDate = JewishDate();
-    jewishDate.setJewishDate(year, JewishDate.TISHREI, 1);
-    final lastMonth =
-        jewishDate.isJewishLeapYear() ? JewishDate.ADAR_II : JewishDate.ADAR;
-    final monthCount = lastMonth - JewishDate.TISHREI + 1;
+    final months = jewishMonthsForYear(year);
+    final monthCount = months.length;
     final incomeTotals = List<double>.filled(monthCount, 0);
     final deductionTotals = List<double>.filled(monthCount, 0);
     final maaserTotals = List<double>.filled(monthCount, 0);
 
     for (final cashFlow in cashFlows) {
-      final monthIndex =
-          cashFlow.hebrewDate.getJewishMonth() - JewishDate.TISHREI;
+      final monthIndex = months.indexOf(cashFlow.hebrewDate.getJewishMonth());
       if (monthIndex < 0 || monthIndex >= monthCount) {
         continue;
       }
@@ -957,7 +974,7 @@ class _MonthlySummary {
     }
 
     return List.generate(monthCount, (index) {
-      final jewishMonth = JewishDate.TISHREI + index;
+      final jewishMonth = months[index];
       final labelDate = JewishDate();
       labelDate.setJewishDate(year, jewishMonth, 1);
       return _MonthlySummary(
@@ -1016,8 +1033,7 @@ class _RecentTransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final amountFormat =
-        NumberFormat.currency(symbol: '\$', decimalDigits: 2);
+    final amountFormat = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
     final color = _typeColor(context);
 
     return Card(
@@ -1087,4 +1103,3 @@ class _RecentTransactionTile extends StatelessWidget {
     );
   }
 }
-

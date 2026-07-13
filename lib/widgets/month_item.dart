@@ -1,10 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:kosher_dart/kosher_dart.dart';
-
-import '../models/month_totals.dart';
-import '../models/transaction_type.dart';
-
-
+import 'package:maaser_tracker/models/month_totals.dart';
+import 'package:maaser_tracker/models/transaction_type.dart';
 
 class MonthItem extends StatelessWidget {
   MonthItem({super.key});
@@ -18,7 +15,6 @@ class MonthItem extends StatelessWidget {
     hebrewDate: JewishDate(),
     transactionType: TransactionType.income,
   );
-
 
   @override
   Widget build(BuildContext context) {

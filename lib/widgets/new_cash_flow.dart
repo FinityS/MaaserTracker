@@ -1,23 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kosher_dart/kosher_dart.dart';
-import 'package:maaserTracker/models/cash_flow.dart';
-import 'package:maaserTracker/models/transaction_type.dart';
+import 'package:maaser_tracker/models/cash_flow.dart';
+import 'package:maaser_tracker/models/transaction_type.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import 'package:maaserTracker/providers/cash_flow_provider.dart';
+import 'package:maaser_tracker/providers/cash_flow_provider.dart';
 
 class NewCashFlow extends StatefulWidget {
   final TransactionType transactionType;
   final CashFlow? cashFlow;
 
-  const NewCashFlow({super.key, 
+  const NewCashFlow({
+    super.key,
     required this.transactionType,
     this.cashFlow,
   });
 
   @override
-  _NewCashFlowState createState() => _NewCashFlowState();
+  State<NewCashFlow> createState() => _NewCashFlowState();
 }
 
 class _NewCashFlowState extends State<NewCashFlow> {
@@ -69,7 +70,7 @@ class _NewCashFlowState extends State<NewCashFlow> {
     final pickedDate = await showDatePicker(
       context: context,
       initialDate: _selectedDate ?? DateTime.now(),
-      firstDate: DateTime(DateTime.now().year - 1),
+      firstDate: DateTime(1900),
       lastDate: DateTime.now(),
     );
     if (pickedDate != null) {

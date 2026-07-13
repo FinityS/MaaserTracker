@@ -1,16 +1,35 @@
-# maaser_tracker
+# Maaser Tracker
 
-A new Flutter project.
+A Flutter app for recording income, maaser contributions, and eligible
+deductions. It provides annual and monthly summaries in both Gregorian and
+Hebrew calendar order and syncs each authenticated user's data through
+Firebase Firestore.
 
-## Getting Started
+## Supported platforms
 
-This project is a starting point for a Flutter application.
+Firebase is currently configured for Android and iOS. The generated desktop
+and web runner folders are present, but those platforms require their own
+Firebase configuration before they can run.
 
-A few resources to get you started if this is your first Flutter project:
+## Requirements
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+- Flutter with Dart 3.3 or newer
+- Access to the configured Firebase project
+- An Android or iOS development environment
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Setup
+
+```sh
+flutter pub get
+flutter run
+```
+
+Users sign in with email and password and must verify their email before using
+the tracker. Transactions are stored at `users/{uid}/cashFlows` in Firestore.
+
+## Quality checks
+
+```sh
+flutter analyze
+flutter test
+```

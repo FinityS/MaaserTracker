@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:kosher_dart/kosher_dart.dart';
+import 'package:maaser_tracker/models/cash_flow.dart';
+import 'package:maaser_tracker/models/transaction_type.dart';
+import 'package:maaser_tracker/providers/cash_flow_provider.dart';
+import 'package:maaser_tracker/widgets/expenses_item.dart';
+import 'package:maaser_tracker/widgets/maaser_drawer.dart';
 import 'package:provider/provider.dart';
-
-import '../models/cash_flow.dart';
-import '../models/transaction_type.dart';
-import '../providers/cash_flow_provider.dart';
-import 'expenses_item.dart';
-import 'maaser_drawer.dart';
 
 class ExpensesList extends StatefulWidget {
   const ExpensesList({super.key, required this.transactionType});
@@ -163,6 +162,26 @@ class _ExpensesListState extends State<ExpensesList> {
   Widget build(BuildContext context) {
     return Consumer<CashFlowProvider>(
       builder: (context, provider, _) {
+        if (provider.isLoading && provider.cashFlows.isEmpty) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (provider.loadError != null && provider.cashFlows.isEmpty) {
+          return Scaffold(
+            appBar: AppBar(title: Text(_title)),
+            drawer: MaaserDrawer(selectedIndex: _drawerIndex),
+            body: const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Transactions could not be loaded. Check your connection and try again.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          );
+        }
         final yearEntries = provider.getFilteredCashFlows(
           transactionType: widget.transactionType,
           year: _year.toString(),
@@ -188,8 +207,10 @@ class _ExpensesListState extends State<ExpensesList> {
                     : DateFormat.MMMM().format(entry.date);
                 return month == _selectedMonth;
               }).toList();
-        final total = yearEntries.fold<double>(0, (sum, item) => sum + item.amount);
-        final activeMonths = summaries.where((month) => month.entries.isNotEmpty).length;
+        final total =
+            yearEntries.fold<double>(0, (sum, item) => sum + item.amount);
+        final activeMonths =
+            summaries.where((month) => month.entries.isNotEmpty).length;
         final average = activeMonths == 0 ? 0.0 : total / activeMonths;
         final money = NumberFormat.currency(symbol: '\$', decimalDigits: 2);
 
@@ -223,7 +244,8 @@ class _ExpensesListState extends State<ExpensesList> {
                             OutlinedButton.icon(
                               onPressed: _pickYear,
                               icon: const Icon(Icons.calendar_month_rounded),
-                              label: Text('$_year${_isHebrew ? ' â€¢ Hebrew' : ''}'),
+                              label:
+                                  Text('$_year${_isHebrew ? ' • Hebrew' : ''}'),
                             ),
                           ],
                         ),
@@ -231,7 +253,8 @@ class _ExpensesListState extends State<ExpensesList> {
                         _OverviewCard(
                           title: 'Total $_title',
                           amount: money.format(total),
-                          detail: '${yearEntries.length} ${yearEntries.length == 1 ? 'entry' : 'entries'}',
+                          detail:
+                              '${yearEntries.length} ${yearEntries.length == 1 ? 'entry' : 'entries'}',
                           icon: _icon,
                         ),
                         const SizedBox(height: 12),
@@ -264,16 +287,18 @@ class _ExpensesListState extends State<ExpensesList> {
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: summaries.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 12),
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(width: 12),
                             itemBuilder: (context, index) {
                               final summary = summaries[index];
                               return _MonthCard(
                                 summary: summary,
                                 selected: _selectedMonth == summary.label,
                                 onTap: () => setState(() {
-                                  _selectedMonth = _selectedMonth == summary.label
-                                      ? null
-                                      : summary.label;
+                                  _selectedMonth =
+                                      _selectedMonth == summary.label
+                                          ? null
+                                          : summary.label;
                                 }),
                               );
                             },
@@ -290,7 +315,8 @@ class _ExpensesListState extends State<ExpensesList> {
                                     ?.copyWith(fontWeight: FontWeight.w600)),
                             if (_selectedMonth != null)
                               TextButton(
-                                onPressed: () => setState(() => _selectedMonth = null),
+                                onPressed: () =>
+                                    setState(() => _selectedMonth = null),
                                 child: const Text('Show all'),
                               ),
                           ],
@@ -346,7 +372,11 @@ class _ExpensesListState extends State<ExpensesList> {
 }
 
 class _OverviewCard extends StatelessWidget {
-  const _OverviewCard({required this.title, required this.amount, required this.detail, required this.icon});
+  const _OverviewCard(
+      {required this.title,
+      required this.amount,
+      required this.detail,
+      required this.icon});
   final String title;
   final String amount;
   final String detail;
@@ -375,10 +405,11 @@ class _OverviewCard extends StatelessWidget {
                   Text(title, style: Theme.of(context).textTheme.labelLarge),
                   const SizedBox(height: 4),
                   Text(amount,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.onPrimaryContainer,
-                          )),
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: colors.onPrimaryContainer,
+                              )),
                   Text(detail, style: Theme.of(context).textTheme.bodySmall),
                 ],
               ),
@@ -424,7 +455,8 @@ class _MonthSummary {
 }
 
 class _MonthCard extends StatelessWidget {
-  const _MonthCard({required this.summary, required this.selected, required this.onTap});
+  const _MonthCard(
+      {required this.summary, required this.selected, required this.onTap});
   final _MonthSummary summary;
   final bool selected;
   final VoidCallback onTap;
@@ -436,7 +468,8 @@ class _MonthCard extends StatelessWidget {
       width: 176,
       child: Card(
         elevation: 0,
-        color: selected ? colors.primaryContainer : colors.surfaceContainerHighest,
+        color:
+            selected ? colors.primaryContainer : colors.surfaceContainerHighest,
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
@@ -459,7 +492,8 @@ class _MonthCard extends StatelessWidget {
                         .titleLarge
                         ?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('${summary.entries.length} ${summary.entries.length == 1 ? 'entry' : 'entries'}',
+                Text(
+                    '${summary.entries.length} ${summary.entries.length == 1 ? 'entry' : 'entries'}',
                     style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
@@ -475,4 +509,3 @@ class _YearSelection {
   final bool isHebrew;
   final int year;
 }
-
